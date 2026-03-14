@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TodoApp - 待办事项管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <header class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800">TodoApp</h1>
+            <div id="auth-buttons">
+                <a href="/login" class="text-blue-600 hover:underline mr-4">登录</a>
+                <a href="/register" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">注册</a>
+            </div>
+            <div id="user-info" class="hidden">
+                <span id="username-display" class="mr-4"></span>
+                <button onclick="logout()" class="text-red-600 hover:underline">退出</button>
+            </div>
+        </header>
+
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4">添加新任务</h2>
+            <form id="task-form" class="space-y-4">
+                <div>
+                    <input type="text" id="task-title" placeholder="任务标题" required
+                        class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <textarea id="task-desc" placeholder="任务描述（可选）"
+                        class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                </div>
+                <div class="flex gap-4">
+                    <select id="task-priority" class="p-2 border rounded">
+                        <option value="low">低优先级</option>
+                        <option value="normal" selected>普通</option>
+                        <option value="high">高优先级</option>
+                    </select>
+                    <input type="date" id="task-due" class="p-2 border rounded">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700">
+                    添加任务
+                </button>
+            </form>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-semibold">任务列表</h2>
+                <div class="flex gap-2">
+                    <input type="text" id="search-input" placeholder="搜索任务..."
+                        class="p-2 border rounded text-sm">
+                    <button onclick="searchTasks()" class="bg-gray-200 px-3 py-1 rounded hover:bg-gray-300">搜索</button>
+                </div>
+            </div>
+
+            <div id="stats" class="mb-4 p-4 bg-gray-50 rounded">
+                <span class="text-sm text-gray-600">加载统计中...</span>
+            </div>
+
+            <div id="task-list" class="space-y-2">
+                <p class="text-gray-500 text-center py-4">暂无任务</p>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-lg shadow p-6">
+            <h2 class="text-xl font-semibold mb-4">批量操作</h2>
+            <div class="flex gap-4">
+                <input type="text" id="batch-ids" placeholder="任务ID，逗号分隔"
+                    class="flex-1 p-2 border rounded">
+                <button onclick="batchComplete()" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">
+                    批量完成
+                </button>
+                <button onclick="batchDelete()" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">
+                    批量删除
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+
+        async function fetchAPI(url, options = {}) {
+            const response = await fetch(url, options);
+            return response.json();
+        }
+
+        async function checkAuth() {
+            try {
+                const data = await fetchAPI('/api/tasks');
+                if (data.tasks) {
+                    document.getElementById('auth-buttons').classList.add('hidden');
+                    document.getElementById('user-info').classList.remove('hidden');
+                    currentUser = true;
+                }
+            } catch (e) {
+                console.log('Not logged in');
+            }
+        }
+
+        async function loadTasks() {
+            const data = await fetchAPI('/api/tasks');
+            const list = document.getElementById('task-list');
+
+            if (data.tasks && data.tasks.length > 0) {
+                list.innerHTML = data.tasks.map(task => `
+                    <div class="flex items-center justify-between p-3 border rounded ${task.completed ? 'bg-gray-50' : ''}">
+                        <div class="flex items-center gap-3">
+                            <input type="checkbox" ${task.completed ? 'checked' : ''}
+                                onchange="toggleTask(${task.id})" class="w-5 h-5">
+                            <div>
+                                <div class="${task.completed ? 'line-through text-gray-400' : ''}">${task.title}</div>
+                                <div class="text-sm text-gray-500">${task.description || ''}</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs px-2 py-1 rounded ${
+                                task.priority === 'high' ? 'bg-red-100 text-red-600' :
+                                task.priority === 'low' ? 'bg-gray-100 text-gray-600' :
+                                'bg-blue-100 text-blue-600'
+                            }">${task.priority}</span>
+                            <button onclick="shareTask(${task.id})" class="text-blue-600 text-sm">分享</button>
+                            <button onclick="deleteTask(${task.id})" class="text-red-600 text-sm">删除</button>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                list.innerHTML = '<p class="text-gray-500 text-center py-4">暂无任务</p>';
+            }
+        }
+
+        async function loadStats() {
+            const data = await fetchAPI('/api/stats');
+            const stats = document.getElementById('stats');
+            stats.innerHTML = `
+                <div class="flex justify-around text-center">
+                    <div>
+                        <div class="text-2xl font-bold text-blue-600">${data.total || 0}</div>
+                        <div class="text-sm text-gray-500">总任务</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-green-600">${data.completed || 0}</div>
+                        <div class="text-sm text-gray-500">已完成</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-orange-600">${data.pending || 0}</div>
+                        <div class="text-sm text-gray-500">待完成</div>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-bold text-purple-600">${data.completion_rate ? data.completion_rate.toFixed(1) : 0}%</div>
+                        <div class="text-sm text-gray-500">完成率</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        document.getElementById('task-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData();
+            formData.append('title', document.getElementById('task-title').value);
+            formData.append('description', document.getElementById('task-desc').value);
+            formData.append('priority', document.getElementById('task-priority').value);
+            formData.append('due_date', document.getElementById('task-due').value);
+
+            await fetchAPI('/api/tasks', {
+                method: 'POST',
+                body: formData
+            });
+
+            document.getElementById('task-form').reset();
+            loadTasks();
+            loadStats();
+        });
+
+        async function toggleTask(id) {
+            const formData = new FormData();
+            formData.append('completed', 'true');
+            await fetchAPI(`/api/tasks/${id}`, {
+                method: 'PUT',
+                body: formData
+            });
+            loadTasks();
+            loadStats();
+        }
+
+        async function deleteTask(id) {
+            await fetchAPI(`/api/tasks/${id}`, { method: 'DELETE' });
+            loadTasks();
+            loadStats();
+        }
+
+        async function searchTasks() {
+            const q = document.getElementById('search-input').value;
+            if (!q) {
+                loadTasks();
+                return;
+            }
+            const data = await fetchAPI(`/api/tasks/search?q=${encodeURIComponent(q)}`);
+            const list = document.getElementById('task-list');
+            if (data.results && data.results.length > 0) {
+                list.innerHTML = data.results.map(task => `
+                    <div class="flex items-center justify-between p-3 border rounded">
+                        <div>${task.title}</div>
+                        <button onclick="deleteTask(${task.id})" class="text-red-600 text-sm">删除</button>
+                    </div>
+                `).join('');
+            } else {
+                list.innerHTML = '<p class="text-gray-500 text-center py-4">未找到匹配的任务</p>';
+            }
+        }
+
+        async function batchComplete() {
+            const ids = document.getElementById('batch-ids').value;
+            if (!ids) return alert('请输入任务ID');
+
+            const formData = new FormData();
+            formData.append('task_ids', ids);
+
+            await fetchAPI('/api/tasks/batch-complete', {
+                method: 'POST',
+                body: formData
+            });
+
+            loadTasks();
+            loadStats();
+        }
+
+        async function batchDelete() {
+            const ids = document.getElementById('batch-ids').value;
+            if (!ids) return alert('请输入任务ID');
+
+            const formData = new FormData();
+            formData.append('task_ids', ids);
+
+            await fetchAPI('/api/tasks/batch-delete', {
+                method: 'POST',
+                body: formData
+            });
+
+            loadTasks();
+            loadStats();
+        }
+
+        async function shareTask(taskId) {
+            const data = await fetchAPI(`/api/tasks/${taskId}/share`, { method: 'POST' });
+            if (data.share_code) {
+                alert('分享链接: /api/shared/' + data.share_code);
+            }
+        }
+
+        async function logout() {
+            await fetchAPI('/api/logout', { method: 'POST' });
+            window.location.reload();
+        }
+
+        checkAuth();
+        loadTasks();
+        loadStats();
+    </script>
+</body>
+</html>

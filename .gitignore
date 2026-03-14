@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# IDE files
+.idea/
+.vscode/
+
+# environments
+.env
+
+# Custom files
+test*.py
+vector.yaml
+todo.db
