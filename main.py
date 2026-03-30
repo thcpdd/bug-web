@@ -2,7 +2,7 @@
 TodoApp - 待办事项管理系统
 简单的任务管理应用
 """
-from fastapi import FastAPI, Request, Form, Cookie, Response
+from fastapi import FastAPI, Request, Form, Cookie, Response, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -445,8 +445,11 @@ async def batch_delete_tasks(task_ids: str = Form(), session_id: Optional[str] =
     conn = get_db()
     cursor = conn.cursor()
 
-    # Bug: 没有验证输入，如果包含非数字会报错
-    ids = [int(id.strip()) for id in task_ids.split(",")]
+    # Validate input
+    try:
+        ids = [int(id.strip()) for id in task_ids.split(",")]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid task IDs")
 
     placeholders = ",".join("?" * len(ids))
     cursor.execute(f"DELETE FROM tasks WHERE id IN ({placeholders})", ids)
@@ -465,8 +468,11 @@ async def batch_complete_tasks(task_ids: str = Form(), session_id: Optional[str]
     conn = get_db()
     cursor = conn.cursor()
 
-    # Bug: 没有验证输入
-    ids = [int(id.strip()) for id in task_ids.split(",")]
+    # Validate input - ensure all IDs are valid integers
+    try:
+        ids = [int(id.strip()) for id in task_ids.split(",")]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid task IDs: must be comma-separated integers")
 
     placeholders = ",".join("?" * len(ids))
     cursor.execute(f"UPDATE tasks SET completed = 1 WHERE id IN ({placeholders})", ids)
