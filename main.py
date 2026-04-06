@@ -465,8 +465,15 @@ async def batch_complete_tasks(task_ids: str = Form(), session_id: Optional[str]
     conn = get_db()
     cursor = conn.cursor()
 
-    # Bug: 没有验证输入
-    ids = [int(id.strip()) for id in task_ids.split(",")]
+    # 验证并转换 ID：确保每个 ID 只包含有效数字
+    validated_ids = []
+    for id_str in task_ids.split(","):
+        id_str = id_str.strip()
+        if not id_str.isdigit():
+            return {"error": "Invalid task ID: must be numeric"}, 400
+        validated_ids.append(int(id_str))
+
+    ids = validated_ids
 
     placeholders = ",".join("?" * len(ids))
     cursor.execute(f"UPDATE tasks SET completed = 1 WHERE id IN ({placeholders})", ids)
