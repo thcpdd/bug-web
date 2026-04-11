@@ -395,8 +395,8 @@ async def get_stats(session_id: Optional[str] = Cookie(None)):
     priority_counts = {row["priority"]: row["count"] for row in cursor.fetchall()}
     conn.close()
 
-    # Bug: 当 total 为 0 时会除零错误
-    completion_rate = (completed / total) * 100
+    # 修复：当 total 为 0 时返回 0，避免除零错误
+    completion_rate = (completed / total * 100) if total > 0 else 0
 
     return {
         "total": total,
