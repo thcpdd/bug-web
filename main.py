@@ -2,7 +2,7 @@
 TodoApp - 待办事项管理系统
 简单的任务管理应用
 """
-from fastapi import FastAPI, Request, Form, Cookie, Response
+from fastapi import FastAPI, Request, Form, Cookie, Response, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -395,8 +395,8 @@ async def get_stats(session_id: Optional[str] = Cookie(None)):
     priority_counts = {row["priority"]: row["count"] for row in cursor.fetchall()}
     conn.close()
 
-    # Bug: 当 total 为 0 时会除零错误
-    completion_rate = (completed / total) * 100
+    # 当 total 为 0 时返回 0 避免除零错误
+    completion_rate = (completed / total * 100) if total > 0 else 0
 
     return {
         "total": total,
@@ -465,8 +465,16 @@ async def batch_complete_tasks(task_ids: str = Form(), session_id: Optional[str]
     conn = get_db()
     cursor = conn.cursor()
 
-    # Bug: 没有验证输入
-    ids = [int(id.strip()) for id in task_ids.split(",")]
+    # 验证输入格式
+    if not task_ids or not task_ids.strip():
+        raise HTTPException(status_code=400, detail="Task IDs cannot be empty")
+    
+    ids = []
+    for id_str in task_ids.split(","):
+        id_clean = id_str.strip()
+        if not id_clean.isdigit():
+            raise HTTPException(status_code=400, detail=f"Invalid task ID format: '{id_clean}'. Task IDs must be numeric.")
+        ids.append(int(id_clean))
 
     placeholders = ",".join("?" * len(ids))
     cursor.execute(f"UPDATE tasks SET completed = 1 WHERE id IN ({placeholders})", ids)
